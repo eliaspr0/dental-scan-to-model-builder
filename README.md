@@ -120,7 +120,7 @@ These are checked automatically after every export, by reloading the file that w
 | Gingiva margin height | `--offset` | 4.5 mm | How much gum to keep around the teeth (distance along the surface). The base starts at this line. |
 | Trimline smoothing | `--loop-sigma` | 2 mm | Smooths the cut line and the wall below it. 0 = follow the scan exactly (rippled wall). |
 | Margin on the tongue / palate side | `--offset-lingual` | same as margin height | Optional. When set, `--offset` applies to the lip / cheek side only and this value to the tongue / palate side. |
-| Base thickness | `--thickness` | 0.5 mm | Thickness of the flat base under the lowest point of the model (0.1 mm and up). |
+| Maximum wall height | `--max-wall` | no limit | The gum is cut and smoothed as set above. The flat bottom is then put this far below the highest point of the cut edge, so no wall is taller. Gum hanging lower than the bottom is trimmed flat. Teeth are never cut: if the bottom cannot go that high, the wall is taller and the status says so. The thin base under the lowest point is fixed at 0.1 mm in the app (`--thickness` on the command line). |
 | Articulated pair | `--pair` | off | Process an upper and lower scan together so both bases are parallel to the shared bite plane. |
 | Base direction | `--follow-gum`, `--follow-mid` | bite plane | *Halfway* (`--follow-mid`) uses a plane midway between the bite plane and the gum line, so half the gum-line tilt. *Gum line* (`--follow-gum`): Tilts the flat bottom (up to 30°) to the plane that best fits the cut line, so wall plus base is as even as possible all around the arch. In a pair, each jaw follows its own gum line. |
 | Base follows the tooth tips | `--follow-tips` | off | Tilts the flat bottom (up to 10°) so it runs parallel to the incisal edges and cusp tips instead of the estimated bite plane. In a pair, each jaw follows its own tips. If the tip plane is more than 10° away, the normal plane is used. |
@@ -167,6 +167,7 @@ python verify.py upper_model.stl
 | `--loop-sigma` | 2 | trimline smoothing in mm (3D outline and height); the wall is extruded straight down from it |
 | `--strip` | auto | advanced: blend width of the fade strip along the cut edge (≈1 mm where the edge moves noticeably, narrower where it barely moves) |
 | `--thickness` | 0.5 | base thickness below the lowest scan point, mm |
+| `--max-wall` | 0 (off) | maximum wall height in mm (flat bottom this far below the highest cut-edge point; stops at the lowest tooth edge) |
 | `--follow-tips` | off | base parallel to the tooth tips (limit 10°) |
 | `--follow-gum` | off | base parallel to the gum line / trimline (limit 30°) for an even wall height |
 | `--follow-mid` | off | base parallel to a plane halfway between the bite plane and the gum line (half the gum-line tilt) |

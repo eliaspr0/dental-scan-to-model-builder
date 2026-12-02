@@ -75,6 +75,14 @@ class T(unittest.TestCase):
                                'mid': (False, True, False), 'gum': (False, False, True)})
         w.btn_reset.click(); self.assertEqual(w.cmb_base.currentData(), 'bite')
 
+    def test_max_wall_option_and_summary(self):
+        j = jobs.Job('single', ['a.stl'], ['a_output.stl'])
+        self.assertIn('--max-wall', jobs.build_args(j, jobs.Options(max_wall=4.0), 'make_base.py', python='py'))
+        self.assertNotIn('--max-wall', jobs.build_args(j, jobs.Options(), 'make_base.py', python='py'))
+        rep = dict(watertight=True, euler=2, crown_exact_pct=100.0, wall_limited=True, wall_max_mm=9.4, wall_limit_mm=3.0)
+        self.assertIn('wall limited to 9.4 mm', jobs.summarize(rep))
+        self.assertEqual(jobs.classify(rep)[0], 'ok')          # a limited wall is not a failure: the teeth are exact
+
     def test_follow_tips_option(self):
         j = jobs.Job('single', ['/a/u.stl'], ['/a/u_output.stl'])
         self.assertNotIn('--follow-tips', jobs.build_args(j, jobs.Options(), 'make_base.py', python='py'))

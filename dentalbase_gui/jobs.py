@@ -12,7 +12,7 @@ from .stl_io import output_path
 DEFAULTS = dict(offset=4.5, smooth=6.0, loop_sigma=2.0, thickness=0.5, strip=0.0, follow_tips=False, lingual=0.0)   # strip 0 = automatic
 
 # What the app shows when it opens (and after "Reset to defaults"). The engine/CLI defaults above stay neutral.
-APP_DEFAULTS = dict(DEFAULTS, thickness=0.1, strip=0.5, follow_tips=False, base_dir='bite', lingual=6.0, lingual_on=True)
+APP_DEFAULTS = dict(DEFAULTS, thickness=0.1, max_wall=0.0, strip=0.5, follow_tips=False, base_dir='bite', lingual=6.0, lingual_on=True)
 
 
 @dataclass
@@ -26,6 +26,7 @@ class Options:
     lingual: float = DEFAULTS['lingual']        # lingual / palatal margin height (mm); 0 = same as the labial margin
     follow_gum: bool = False                    # base parallel to the gum line (trimline plane): most even wall + base height
     follow_mid: bool = False                    # base parallel to a plane halfway between the bite plane and the gum line
+    max_wall: float = 0.0                       # maximum wall height (mm); 0 = no limit
 
 
 @dataclass
@@ -74,6 +75,8 @@ def build_args(job, opts, script, python=None):
         common += ['--follow-gum']
     elif opts.follow_mid:
         common += ['--follow-mid']
+    if opts.max_wall > 0:
+        common += ['--max-wall', f'{opts.max_wall:g}']
     if job.kind == 'pair':
         return head + ['--pair', job.inputs[0], job.inputs[1], '--pair-out', job.outputs[0], job.outputs[1]] + common
     return head + [job.inputs[0], job.outputs[0]] + common
@@ -127,4 +130,7 @@ def summarize(rep):
         solid += f' (euler {rep["euler"]}: tunnels/handles)'
     t = rep.get('crown_exact_pct')
     tooth = f', teeth exact {t:g}%' if t is not None else ''
-    return solid + tooth
+    wall = ''
+    if rep.get('wall_limited'):
+        wall = f', wall limited to {rep["wall_max_mm"]:g} mm by the teeth (you asked for {rep["wall_limit_mm"]:g} mm)'
+    return solid + tooth + wall

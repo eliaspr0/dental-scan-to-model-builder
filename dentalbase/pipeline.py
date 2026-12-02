@@ -191,7 +191,7 @@ CLOSED_MSG = ('this file has no open edge: it is already a closed model (for exa
 
 def make_base(path_in, path_out, offset=4.5, smooth_t=6.0, loop_sigma=2.0, base_thickness=0.5,
               border_keepout=2.5, protect_mm=None, up=None, trim_mode='base', strip=None, strip_min=1.0, verbose=True, return_all=False,
-              follow_tips=False, max_tilt_deg=10.0, offset_lingual=None, follow_gum=False, max_gum_tilt_deg=30.0, follow_mid=False):
+              follow_tips=False, max_tilt_deg=10.0, offset_lingual=None, follow_gum=False, max_gum_tilt_deg=30.0, follow_mid=False, max_wall=0.0):
     """up: optional occlusal normal (gingiva->crowns) in the scan's own coordinates, e.g. a shared bite-plane normal
     for an upper/lower pair. protect_mm: crowns + this ring are guaranteed untouched (default min(1, offset/2));
     pass a negative value to disable (for A/B testing only).
@@ -277,6 +277,30 @@ def make_base(path_in, path_out, offset=4.5, smooth_t=6.0, loop_sigma=2.0, base_
     if holes['filled'] or holes['skipped']:
         log(t0, f"closed {holes['filled']} small hole(s) in the scan surface (longest edge {holes['largest_mm']} mm); no vertices moved"
                 + (f", {holes['skipped']} too large to close" if holes['skipped'] else ''))
+    z_base_wall = None; wall_limited = False
+    if max_wall and max_wall > 0:
+        # Maximum wall height: the cut (gum margin) is made and smoothed as always. The flat bottom is then put `max_wall` below the highest
+        # point of the trimline, so no wall is taller than that. Gum that hangs lower than the bottom plane (plus the thin base) is trimmed off
+        # flat at the plane. Crowns (and the 1 mm ring around them) are never cut: if the plane would have to rise above the lowest crown
+        # vertex, it stops there and the wall is taller than requested (reported).
+        L_, _ = dbase.main_loop(F2)
+        zl = V2[L_][:, 2]
+        t_min = base_thickness
+        Cz = float(zl.max()) - max_wall + t_min
+        pc = np.zeros(len(V2), bool); okc = oid >= 0; pc[okc] = ((d_tooth <= max(protect_mm, 0)) | mask)[oid[okc]]
+        if pc.any() and Cz > float(V2[pc][:, 2].min()) - 0.05:
+            Cz = float(V2[pc][:, 2].min()) - 0.05; wall_limited = True
+        if Cz > float(zl.min()) + 0.05:
+            Vc, Fc, oidc = dbase.cut_mesh(V2, F2, Cz - V2[:, 2])        # keeps z > Cz, inserting vertices exactly on the plane
+            oid = np.where(oidc >= 0, oid[np.maximum(oidc, 0)], -1)
+            V2, F2 = Vc, Fc
+            V2, F2, oid = keep_largest_component(V2, F2, oid)
+            F2, _d = dbase.drop_nonmanifold_faces(F2)
+            F2, _h = dbase.fill_small_holes(V2, F2)
+            log(t0, f'max wall height {max_wall:g} mm: gum below the bottom plane trimmed flat')
+        z_base_wall = Cz - t_min
+        if wall_limited:
+            log(t0, f'max wall height {max_wall:g} mm could not be reached: the bottom cannot rise above the lowest tooth edge; tallest wall is {float(zl.max()) - z_base_wall:.1f} mm')
     log(t0, f'trim cut: {len(F2)} faces, {len(dbase.boundary_loops(F2))} boundary loop(s)')
     prot_full = ((d_tooth <= protect_mm) | mask) if protect_mm >= 0 else np.zeros(len(V), bool)   # crowns always pinned (even isolated islands)
     stage(5, verbose)
@@ -315,7 +339,10 @@ def make_base(path_in, path_out, offset=4.5, smooth_t=6.0, loop_sigma=2.0, base_
         log(t0, f'loop smoothed (max shift {maxd:.2f} mm, {int((alpha < 1).sum())} verts backed off)')
     stage(6, verbose)
     try:
-        Vb, Fb, info = dbase.build_base(V3, F2, base_thickness=base_thickness, bottom_path=bottom_path)
+        zb = None
+        if z_base_wall is not None:
+            zb = min(z_base_wall, float(V3[dbase.main_loop(F2)[0]][:, 2].min()) - min(base_thickness, 0.1))
+        Vb, Fb, info = dbase.build_base(V3, F2, base_thickness=base_thickness, z_base=zb, bottom_path=bottom_path)
     except AssertionError as e:
         raise ScanError('The scan has an open area that could not be closed automatically (' + str(e) + '). '
                         'Close the large holes in the scan first (for example in your scanner software), then try again.') from None
@@ -334,6 +361,9 @@ def make_base(path_in, path_out, offset=4.5, smooth_t=6.0, loop_sigma=2.0, base_
                faces=int(len(Fb)), crown_area_kept_pct=round(kept_tooth, 2), bridges=int(nbridge),
                extents_mm=np.round(out.extents, 1).tolist(), occlusal_normal=np.round(up, 4).tolist(), base_tilt_deg=round(tilt_deg, 2),
                **{k: (round(v, 2) if isinstance(v, float) else v) for k, v in info.items() if k != 'z_base'})
+    if max_wall and max_wall > 0:
+        zt = float(V3[dbase.main_loop(F2)[0]][:, 2].max()); zbot = float(Vb[:, 2].min())
+        rep['wall_max_mm'] = round(zt - zbot, 2); rep['wall_limit_mm'] = float(max_wall); rep['wall_limited'] = bool(zt - zbot > max_wall + 0.05)
     chk_mask = mask.copy(); chk_prot = prot_full.copy()
     chk_mask[orphan_orig] = False; chk_prot[orphan_orig] = False
     if len(orphan_orig):
