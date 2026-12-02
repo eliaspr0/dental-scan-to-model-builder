@@ -250,12 +250,8 @@ def make_base(path_in, path_out, offset=4.5, smooth_t=6.0, loop_sigma=2.0, base_
         Vg, Fg, _ = keep_largest_component(Vg, Fg, np.arange(len(Vg)))
         ng, ginfo = dbase.gum_plane_normal(Vg, Fg)
         if follow_mid and ng is not None:
-            nt_m, tinfo_m = dbase.tip_plane_normal(V, mask)
-            if nt_m is None:
-                log(t0, f'tooth-tip plane unavailable ({tinfo_m}): using the gum line alone')
-            else:
-                ng = ng + nt_m                                    # halfway between the tooth-tip plane and the gum-line plane
-                ng /= np.linalg.norm(ng)
+            ng = ng + np.array([0.0, 0.0, 1.0])                   # halfway between the bite plane (normal +Z) and the gum-line plane
+            ng /= np.linalg.norm(ng)
         if ng is None:
             log(t0, f'base follows the bite plane (gum line unavailable: {ginfo})')
         else:
@@ -267,7 +263,7 @@ def make_base(path_in, path_out, offset=4.5, smooth_t=6.0, loop_sigma=2.0, base_
                 R2 = dbase.tilt_rotation(ng)
                 V = V @ R2.T
                 R = R2 @ R
-                log(t0, f"base follows the {'tips and gum line (halfway)' if follow_mid else 'gum line'}: tilted {tilt_deg:.1f} deg from the bite plane (trimline height spread {ginfo['spread_mm']:.1f} mm, fit rms {ginfo['rms_mm']:.2f} mm)")
+                log(t0, f"base follows the {'bite plane and gum line (halfway)' if follow_mid else 'gum line'}: tilted {tilt_deg:.1f} deg from the bite plane (trimline height spread {ginfo['spread_mm']:.1f} mm, fit rms {ginfo['rms_mm']:.2f} mm)")
     V2, F2, oid = dbase.cut_mesh(V, F, g)
     V2, F2, oid = keep_largest_component(V2, F2, oid)
     F2, dropped = dbase.drop_nonmanifold_faces(F2)

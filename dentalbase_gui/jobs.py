@@ -25,7 +25,7 @@ class Options:
     follow_tips: bool = DEFAULTS['follow_tips'] # base parallel to the tooth tips instead of the bite plane
     lingual: float = DEFAULTS['lingual']        # lingual / palatal margin height (mm); 0 = same as the labial margin
     follow_gum: bool = False                    # base parallel to the gum line (trimline plane): most even wall + base height
-    follow_mid: bool = False                    # base parallel to a plane halfway between the tooth tips and the gum line
+    follow_mid: bool = False                    # base parallel to a plane halfway between the bite plane and the gum line
 
 
 @dataclass

@@ -29,7 +29,7 @@ def main():
     ap.add_argument('--outdir', help='batch mode: write <name>_base_o<offset>.stl here')
     ap.add_argument('--offset', type=float, nargs='+', default=[4.5], help='gingiva margin height in mm (geodesic offset from crowns); several values = several outputs (default 4.5)')
     ap.add_argument('--follow-gum', action='store_true', help='make the flat base parallel to the gum line (the trimline) so wall + base height is as even as possible (up to 30 degrees)')
-    ap.add_argument('--follow-mid', action='store_true', help='make the flat base parallel to a plane halfway between the tooth tips and the gum line (up to 30 degrees)')
+    ap.add_argument('--follow-mid', action='store_true', help='make the flat base parallel to a plane halfway between the bite plane and the gum line (half the gum-line tilt)')
     ap.add_argument('--offset-lingual', type=float, default=None, help='gingiva margin height on the lingual / palatal side in mm (default: same as --offset, which is then the labial / buccal margin)')
     ap.add_argument('--smooth', type=float, default=6.0, help='trimline field smoothing (default 6)')
     ap.add_argument('--loop-sigma', type=float, default=2.0, help='smoothing of the base outline below the trimline, in mm (default 2); the scan surface is never modified in the default --trim-mode base')
