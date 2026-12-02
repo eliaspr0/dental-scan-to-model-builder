@@ -73,7 +73,7 @@ class T(unittest.TestCase):
             o = w.options(); got[key] = (o.follow_tips, o.follow_mid, o.follow_gum)
         self.assertEqual(got, {'bite': (False, False, False), 'tips': (True, False, False),
                                'mid': (False, True, False), 'gum': (False, False, True)})
-        w.btn_reset.click(); self.assertEqual(w.cmb_base.currentData(), 'bite')
+        w.btn_reset.click(); self.assertEqual(w.cmb_base.currentData(), 'mid')    # the app's default base direction
 
     def test_max_wall_option_and_summary(self):
         j = jobs.Job('single', ['a.stl'], ['a_output.stl'])
