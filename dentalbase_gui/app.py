@@ -200,8 +200,8 @@ class MainWindow(QMainWindow):
         self.sp_sigma = self._spin(0.0, 5.0, 0.5, J.APP_DEFAULTS['loop_sigma'], ' mm', 1,
                                    'Smoothing of the cut line and the wall below it. 0 follows the scan exactly (the wall looks rippled). '
                                    'Only a narrow strip along the cut edge is blended; gingiva above it and the teeth are not modified.')
-        self.sp_thick = self._spin(0.1, 20.0, 0.1, J.APP_DEFAULTS['thickness'], ' mm', 2,
-                                   'Thickness of the flat base under the lowest point of the model.')
+        self.sp_wall = self._spin(0.5, 30.0, 0.5, J.APP_DEFAULTS['max_wall'], ' mm', 1,
+                                  'Longest vertical wall allowed between the gum edge and the flat bottom.')
         self._setting(v2, 'Gingiva margin height', self.sp_offset,
                       'How much gum to keep around the teeth, measured along the surface. The base starts at this line. '
                       'Larger = more gum. Typical: 3–6 mm.')
@@ -218,8 +218,10 @@ class MainWindow(QMainWindow):
         self._setting(v2, 'Trimline smoothing', self.sp_sigma,
                       'Smooths the cut line and the wall below it. 0 = follow the scan exactly (rippled wall); higher = smoother. '
                       'Gum near the teeth and the teeth themselves stay exactly as scanned. Typical: 1–3 mm.')
-        self._setting(v2, 'Base thickness', self.sp_thick,
-                      'Thickness of the flat base under the lowest point of the model. Typical: 0.3–5 mm; as thin as 0.1 mm works.')
+        self._setting(v2, 'Maximum wall height', self.sp_wall,
+                      'Longest vertical wall allowed under the gum, from the flat bottom up. Where the wall would be taller, more gum is kept so the '
+                      'surface reaches down toward the bottom, as far as the scan has gum. 0.5 mm of base is always added under the lowest point. '
+                      'Smaller = less resin on the wall but more gum. Typical: 2–5 mm.')
         sep = QFrame(); sep.setObjectName('separator'); v2.addWidget(sep)
         self.chk_pair = QCheckBox('Upper and lower belong together (articulated pair)')
         self.chk_pair.setToolTip('Needs one scan set to "Upper jaw" and one to "Lower jaw". Both bases are made parallel to the shared '
@@ -299,13 +301,14 @@ class MainWindow(QMainWindow):
         s.setSuffix(suffix); s.setToolTip(tip); s.setAlignment(Qt.AlignRight); s.setButtonSymbols(QDoubleSpinBox.PlusMinus); return s
 
     def options(self):
-        return J.Options(self.sp_offset.value(), self.sp_smooth.value(), self.sp_sigma.value(), self.sp_thick.value(), self.sp_strip.value(), self.cmb_base.currentData() == 'tips',
+        return J.Options(self.sp_offset.value(), self.sp_smooth.value(), self.sp_sigma.value(), J.APP_DEFAULTS['thickness'], self.sp_strip.value(), self.cmb_base.currentData() == 'tips',
                          self.sp_ling.value() if self.chk_ling.isChecked() else 0.0,
-                         self.cmb_base.currentData() == 'gum', self.cmb_base.currentData() == 'mid')
+                         self.cmb_base.currentData() == 'gum', self.cmb_base.currentData() == 'mid',
+                         self.sp_wall.value())
 
     def _reset_defaults(self):
         self.sp_offset.setValue(J.APP_DEFAULTS['offset']); self.sp_smooth.setValue(J.APP_DEFAULTS['smooth'])
-        self.sp_sigma.setValue(J.APP_DEFAULTS['loop_sigma']); self.sp_thick.setValue(J.APP_DEFAULTS['thickness'])
+        self.sp_sigma.setValue(J.APP_DEFAULTS['loop_sigma']); self.sp_wall.setValue(J.APP_DEFAULTS['max_wall'])
         self.sp_strip.setValue(J.APP_DEFAULTS['strip']); self.cmb_base.setCurrentIndex(self.cmb_base.findData(J.APP_DEFAULTS['base_dir']))
         self.chk_ling.setChecked(J.APP_DEFAULTS['lingual_on']); self.sp_ling.setValue(J.APP_DEFAULTS['lingual'])
 
@@ -398,7 +401,7 @@ class MainWindow(QMainWindow):
     def _set_running(self, running):
         self._running = running
         for w in (self.btn_add, self.btn_remove, self.btn_clear, self.btn_reset, self.sp_offset, self.sp_smooth,
-                  self.sp_sigma, self.sp_thick, self.sp_strip, self.cmb_base, self.chk_ling, self.sp_ling, self.btn_adv, self.table.horizontalHeader()):
+                  self.sp_sigma, self.sp_wall, self.sp_strip, self.cmb_base, self.chk_ling, self.sp_ling, self.btn_adv, self.table.horizontalHeader()):
             w.setEnabled(not running)
         self.table.setAcceptDrops(not running)
         for r in range(self.table.rowCount()):

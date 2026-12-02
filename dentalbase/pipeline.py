@@ -191,7 +191,7 @@ CLOSED_MSG = ('this file has no open edge: it is already a closed model (for exa
 
 def make_base(path_in, path_out, offset=4.5, smooth_t=6.0, loop_sigma=2.0, base_thickness=0.5,
               border_keepout=2.5, protect_mm=None, up=None, trim_mode='base', strip=None, strip_min=1.0, verbose=True, return_all=False,
-              follow_tips=False, max_tilt_deg=10.0, offset_lingual=None, follow_gum=False, max_gum_tilt_deg=30.0, follow_mid=False):
+              follow_tips=False, max_tilt_deg=10.0, offset_lingual=None, follow_gum=False, max_gum_tilt_deg=30.0, follow_mid=False, max_wall=0.0, max_extend_mm=12.0):
     """up: optional occlusal normal (gingiva->crowns) in the scan's own coordinates, e.g. a shared bite-plane normal
     for an upper/lower pair. protect_mm: crowns + this ring are guaranteed untouched (default min(1, offset/2));
     pass a negative value to disable (for A/B testing only).
@@ -264,6 +264,20 @@ def make_base(path_in, path_out, offset=4.5, smooth_t=6.0, loop_sigma=2.0, base_
                 V = V @ R2.T
                 R = R2 @ R
                 log(t0, f"base follows the {'bite plane and gum line (halfway)' if follow_mid else 'gum line'}: tilted {tilt_deg:.1f} deg from the bite plane (trimline height spread {ginfo['spread_mm']:.1f} mm, fit rms {ginfo['rms_mm']:.2f} mm)")
+    if max_wall and max_wall > 0:
+        # Maximum wall height. The flat bottom sits just under the lowest point of the trimline; the wall (the vertical part between
+        # the gum edge and the bottom) may not be taller than max_wall. Wherever the trimline would be higher than that, more gum is kept
+        # (the cut moves outward and down) until it reaches the plane max_wall above the bottom, as far as the scan has gum
+        # (at most max_extend_mm along the surface from the teeth). The original cut is never reduced, so the teeth are untouched.
+        Vq, Fq, _o = dbase.cut_mesh(V, F, g)
+        Vq, Fq, _o = keep_largest_component(Vq, Fq, _o)
+        Lq, _l = dbase.main_loop(Fq)
+        z_low = float(Vq[Lq][:, 2].min()); Cw = z_low - base_thickness + max_wall
+        ext = np.maximum(Cw - V[:, 2], d_tooth - max_extend_mm)           # < 0 where the surface is above the plane and within reach
+        g_ext = np.minimum(g, ext)
+        n_before = float((g < 0).sum()); n_after = float((g_ext < 0).sum())
+        log(t0, f'max wall height {max_wall:g} mm: gum extended down to {max_wall:g} mm above the flat bottom ({int(n_after - n_before)} more vertices kept)')
+        g = g_ext
     V2, F2, oid = dbase.cut_mesh(V, F, g)
     V2, F2, oid = keep_largest_component(V2, F2, oid)
     F2, dropped = dbase.drop_nonmanifold_faces(F2)
