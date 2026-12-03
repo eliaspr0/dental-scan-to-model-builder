@@ -6,6 +6,7 @@ Guarantees (checked after every export, see check_tooth_preservation):
   * Tooth geometry is never modified: crown vertices (plus a small margin ring) are copied bit-for-bit from the
     input, never moved by smoothing and never cut away.
 """
+import os
 import time, json
 import os
 import numpy as np, trimesh, scipy.sparse as sp, scipy.sparse.csgraph as csg
@@ -189,9 +190,9 @@ CLOSED_MSG = ('this file has no open edge: it is already a closed model (for exa
               'Please use the original raw scan.')
 
 
-def make_base(path_in, path_out, offset=4.5, smooth_t=6.0, loop_sigma=2.0, base_thickness=0.5,
+def _make_base(path_in, path_out, offset=4.5, smooth_t=6.0, loop_sigma=2.0, base_thickness=0.5,
               border_keepout=2.5, protect_mm=None, up=None, trim_mode='base', strip=None, strip_min=1.0, verbose=True, return_all=False,
-              follow_tips=False, max_tilt_deg=10.0, offset_lingual=None, follow_gum=False, max_gum_tilt_deg=30.0, follow_mid=False):
+              follow_tips=False, max_tilt_deg=10.0, offset_lingual=None, follow_gum=False, max_gum_tilt_deg=30.0, follow_mid=False, remove_flaps=True):
     """up: optional occlusal normal (gingiva->crowns) in the scan's own coordinates, e.g. a shared bite-plane normal
     for an upper/lower pair. protect_mm: crowns + this ring are guaranteed untouched (default min(1, offset/2));
     pass a negative value to disable (for A/B testing only).
@@ -206,6 +207,8 @@ def make_base(path_in, path_out, offset=4.5, smooth_t=6.0, loop_sigma=2.0, base_
     V0 = np.asarray(m.vertices, float); F = np.asarray(m.faces)      # ORIGINAL coordinates: never modified
     N = dbase.vertex_normals(m)
     log(t0, f'loaded {len(V0)} verts / {len(F)} faces')
+    if remove_flaps and len(V0) > 250000:
+        remove_flaps = False                  # very dense scans: the cleaning is too slow to be worth it
     if not len(dbase.boundary_vertices(F, len(V0))):
         raise ScanError(CLOSED_MSG)
     H, _ = dbase.mean_curvature(V0, F, N, t=0.15)
@@ -220,6 +223,7 @@ def make_base(path_in, path_out, offset=4.5, smooth_t=6.0, loop_sigma=2.0, base_
     stage(3, verbose)
     p, bv = segment_crowns(V, F, H)
     mask = dbase.clean_tooth_mask(V, F, p)
+    flap = dbase.thin_sheet_vertices(V0, N) if remove_flaps else np.zeros(len(V0), bool)
     log(t0, f'tooth region {mask.sum()} verts')
     tilt_deg = 0.0
     if follow_tips:
@@ -266,6 +270,15 @@ def make_base(path_in, path_out, offset=4.5, smooth_t=6.0, loop_sigma=2.0, base_
                 log(t0, f"base follows the {'bite plane and gum line (halfway)' if follow_mid else 'gum line'}: tilted {tilt_deg:.1f} deg from the bite plane (trimline height spread {ginfo['spread_mm']:.1f} mm, fit rms {ginfo['rms_mm']:.2f} mm)")
     V2, F2, oid = dbase.cut_mesh(V, F, g)
     V2, F2, oid = keep_largest_component(V2, F2, oid)
+    if remove_flaps:
+        keep_fix = (d_tooth <= max(protect_mm, 0)) | mask                      # crowns and the ring around them are never touched
+        flap = dbase.grow_vertex_set(F, flap, 3) & ~keep_fix
+        okf = oid >= 0
+        fv = np.zeros(len(V2), bool); fv[okf] = flap[oid[okf]]
+        if fv.any():
+            F2f = dbase.remove_pinches(F2[~fv[F2].any(1)])
+            nb = len(np.unique(F2)); V2, F2, oid = keep_largest_component(V2, F2f, oid)
+            log(t0, f'removed thin folded flaps of cheek / tongue tissue from the scan edge ({int(fv.sum())} vertices); crowns and the gum next to them untouched')
     F2, dropped = dbase.drop_nonmanifold_faces(F2)
     if dropped:
         log(t0, f'removed {dropped} faces around a fold in the raw scan (an edge shared by more than two faces); no vertex moved')
@@ -279,6 +292,21 @@ def make_base(path_in, path_out, offset=4.5, smooth_t=6.0, loop_sigma=2.0, base_
                 + (f", {holes['skipped']} too large to close" if holes['skipped'] else ''))
     log(t0, f'trim cut: {len(F2)} faces, {len(dbase.boundary_loops(F2))} boundary loop(s)')
     prot_full = ((d_tooth <= protect_mm) | mask) if protect_mm >= 0 else np.zeros(len(V), bool)   # crowns always pinned (even isolated islands)
+    if remove_flaps:                                  # a lobe of the cut edge that folds over itself (seen from above) cannot be extruded into a wall
+        fixv = np.zeros(len(V2), bool); okc = oid >= 0
+        fixv[okc] = ((d_tooth <= max(protect_mm, 0)) | mask)[oid[okc]]
+        for _it in range(8):
+            Lp, _ = dbase.main_loop(F2)
+            ov = dbase.overhang_vertices(V2, Lp, fixv)
+            if not len(ov):
+                break
+            sel = np.zeros(len(V2), bool); sel[ov] = True
+            sel = dbase.grow_vertex_set(F2, sel, 1) & ~fixv
+            F2 = dbase.remove_pinches(F2[~sel[F2].any(1)])
+            V2, F2, oid = keep_largest_component(V2, F2, oid)
+            fixv = np.zeros(len(V2), bool); okc = oid >= 0
+            fixv[okc] = ((d_tooth <= max(protect_mm, 0)) | mask)[oid[okc]]
+            log(t0, f'trimmed an overhang of the cut edge ({len(ov)} vertices) that folded over the arch')
     stage(5, verbose)
     bottom_path = None
     if trim_mode == 'base':
@@ -288,22 +316,37 @@ def make_base(path_in, path_out, offset=4.5, smooth_t=6.0, loop_sigma=2.0, base_
         # untouched scan. The strip is `strip_min` (1 mm) wide where the edge shifts noticeably, never narrower than 2x the local
         # shift, narrows toward zero where it barely moves, and widens only if triangles would fold.
         # Everything farther from the edge is bit-exact.
-        prot_cut = np.zeros(len(V2), bool); ok = oid >= 0; prot_cut[ok] = prot_full[oid[ok]]
-        prot_arg = prot_cut if protect_mm >= 0 else None
-        Lm_, Ls_ = dbase.smoothed_loop_positions(V2, F2, loop_sigma)
-        shift = float(np.linalg.norm(Ls_ - V2[Lm_], axis=1).max())
-        strip = strip_min if strip is None else strip      # blend width: where the edge shifts noticeably; narrower elsewhere
-        best = None                                       # (backed-off vertices, strip, V3, alpha, D, maxd)
-        for strip_try in (strip, 1.5 * strip, 2.0 * strip):
-            D, maxd = dbase.fade_trimline(V2, F2, loop_sigma, strip_try, protect=prot_arg, zmove=True)
-            V3, alpha, it = dbase.safe_displace(V2, F2, D)
-            nb_ = int((alpha < 1).sum())
-            if best is None or nb_ < 0.9 * best[0]:       # a wider strip must clearly reduce the triangle back-offs
-                best = (nb_, strip_try, V3, alpha, D, maxd)
-            if nb_ == 0 or best[1] != strip_try:
-                break
-        nb_, strip_used, V3, alpha, D, maxd = best
-        D = V3 - V2
+        for _att in range(6):
+            prot_cut = np.zeros(len(V2), bool); ok = oid >= 0; prot_cut[ok] = prot_full[oid[ok]]
+            prot_arg = prot_cut if protect_mm >= 0 else None
+            Lm_, Ls_ = dbase.smoothed_loop_positions(V2, F2, loop_sigma)
+            shift = float(np.linalg.norm(Ls_ - V2[Lm_], axis=1).max())
+            strip = strip_min if strip is None else strip      # blend width: where the edge shifts noticeably; narrower elsewhere
+            best = None                                       # (backed-off vertices, strip, V3, alpha, D, maxd)
+            for strip_try in (strip, 1.5 * strip, 2.0 * strip):
+                D, maxd = dbase.fade_trimline(V2, F2, loop_sigma, strip_try, protect=prot_arg, zmove=True)
+                V3, alpha, it = dbase.safe_displace(V2, F2, D)
+                nb_ = int((alpha < 1).sum())
+                if best is None or nb_ < 0.9 * best[0]:       # a wider strip must clearly reduce the triangle back-offs
+                    best = (nb_, strip_try, V3, alpha, D, maxd)
+                if nb_ == 0 or best[1] != strip_try:
+                    break
+            nb_, strip_used, V3, alpha, D, maxd = best
+            D = V3 - V2
+            if remove_flaps and _att >= 2 and len(dbase.overhang_vertices(V3, dbase.main_loop(F2)[0])):
+                raise RuntimeError('flap cleaning is not converging')
+            if remove_flaps and _att < 5:               # smoothing can fold a narrow notch over itself: trim that lobe and smooth again
+                fixv = np.zeros(len(V2), bool); okc = oid >= 0
+                fixv[okc] = ((d_tooth <= max(protect_mm, 0)) | mask)[oid[okc]]
+                ov = dbase.overhang_vertices(V3, dbase.main_loop(F2)[0], fixv)
+                if len(ov):
+                    sel = np.zeros(len(V2), bool); sel[ov] = True
+                    sel = dbase.grow_vertex_set(F2, sel, 1) & ~fixv
+                    F2 = dbase.remove_pinches(F2[~sel[F2].any(1)])
+                    V2, F2, oid = keep_largest_component(V2, F2, oid)
+                    log(t0, f'trimmed an overhang of the smoothed cut edge ({len(ov)} vertices)')
+                    continue
+            break
         bottom_path = resample_closed_xy(V3[dbase.main_loop(F2)[0]][:, :2], 0.3)   # evenly spaced, same curve: clean cap, vertical wall
         moved = int((np.abs(D).sum(1) > 0).sum())
         log(t0, f'trimline smoothed (sigma {loop_sigma:g} mm, max edge shift {maxd:.2f} mm); blend width {strip_used:g} mm (narrower where the edge barely moves) '
@@ -345,6 +388,25 @@ def make_base(path_in, path_out, offset=4.5, smooth_t=6.0, loop_sigma=2.0, base_
     if return_all:
         return rep, dict(V0=V0, V=V, F=F, H=H, p=p, mask=mask, g=g, Vb=Vb_o, Fb=Fb, R=R, c=c, oid=oid, D=D, prot=prot_full)
     return rep
+
+
+def make_base(path_in, path_out, *args, **kw):
+    """Run the pipeline. With flap removal on (default) a result is only accepted if it is watertight and got the graded base; otherwise the
+    scan is processed again without it, so the cleaning can never make a result worse than the plain pipeline."""
+    if not kw.get('remove_flaps', True):
+        return _make_base(path_in, path_out, *args, **kw)
+    try:
+        rep = _make_base(path_in, path_out, *args, **kw)
+        if rep.get('watertight') and 'wall_rows' in rep:
+            return rep
+    except ScanError:
+        raise
+    except Exception:
+        pass
+    if kw.get('verbose', True):
+        print('  (flap cleaning gave an unusable base - processing again without it)', flush=True)
+    k = dict(kw); k['remove_flaps'] = False
+    return _make_base(path_in, path_out, *args, **k)
 
 
 def make_pair(upper_in, lower_in, upper_out, lower_out, **kw):

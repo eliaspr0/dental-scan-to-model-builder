@@ -612,6 +612,121 @@ def _avoid_existing_chords(T, Q, vid, existing, max_n=40):
     return np.array(out, dtype=T.dtype)
 
 
+def thin_sheet_vertices(V, N, r=1.2, cos_max=-0.5, h=0.3):
+    """Vertices on a thin sheet of tissue: another part of the scan runs back to back with them within r mm (opposite normals, each
+    vertex lies behind the other's surface). That is what a cheek or tongue flap folded against the gum looks like in a one-sided scan.
+    Crowns can trip it only along knife edges, so callers exclude the tooth region. Works on a thinned copy of the vertices (one per
+    h-mm cell) so dense scans stay cheap, then hands the flag to every vertex within 1.5 h of a flagged sample."""
+    cell = np.floor(V / h).astype(np.int64)
+    _, first = np.unique(cell, axis=0, return_index=True)
+    Vs, Ns = V[first], N[first]
+    t = cKDTree(Vs)
+    pr = t.query_pairs(r, output_type='ndarray')
+    flag_s = np.zeros(len(Vs), bool)
+    if len(pr):
+        a, b = pr[:, 0], pr[:, 1]
+        d = Vs[b] - Vs[a]
+        ok = (np.einsum('ij,ij->i', Ns[a], Ns[b]) < cos_max) & (np.einsum('ij,ij->i', d, Ns[a]) < -0.05 * h / 0.3) & (np.einsum('ij,ij->i', -d, Ns[b]) < -0.05 * h / 0.3)
+        flag_s[a[ok]] = True; flag_s[b[ok]] = True
+    if not flag_s.any():
+        return np.zeros(len(V), bool)
+    dist, _ = cKDTree(Vs[flag_s]).query(V, distance_upper_bound=1.5 * h)
+    return np.isfinite(dist)
+
+
+def grow_vertex_set(F, sel, rings):
+    """Add `rings` rings of mesh neighbours to a boolean vertex set."""
+    sel = sel.copy()
+    for _ in range(rings):
+        fs = sel[F].any(1)
+        sel[np.unique(F[fs])] = True
+    return sel
+
+
+def remove_pinches(F, max_iter=20):
+    """Drop faces so that no vertex touches the surface in two separate fans (a pinch makes one edge loop look like several).
+    The smaller fan at each pinch vertex is removed; repeats until none is left. Vertices are never moved."""
+    for _ in range(max_iter):
+        he = np.vstack([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]])
+        K = np.int64(F.max()) + 1
+        key = he[:, 0].astype(np.int64) * K + he[:, 1]
+        rkey = he[:, 1].astype(np.int64) * K + he[:, 0]
+        a = he[~np.isin(key, rkey), 0]
+        if not len(a):
+            break
+        vals, cnt = np.unique(a, return_counts=True)
+        pin = vals[cnt > 1]
+        if not len(pin):
+            break
+        kill = np.zeros(len(F), bool)
+        pset = set(pin.tolist()); vf = {}
+        for fi in np.where(np.isin(F, pin).any(1))[0]:
+            for v in F[fi]:
+                if int(v) in pset:
+                    vf.setdefault(int(v), []).append(fi)
+        for v, fl in vf.items():
+            par = {f: f for f in fl}
+            def find(x):
+                while par[x] != x:
+                    par[x] = par[par[x]]; x = par[x]
+                return x
+            seen = {}
+            for f in fl:
+                for u in F[f]:
+                    u = int(u)
+                    if u == v: continue
+                    if u in seen: par[find(f)] = find(seen[u])
+                    else: seen[u] = f
+            groups = {}
+            for f in fl: groups.setdefault(find(f), []).append(f)
+            if len(groups) > 1:
+                big = max(groups.values(), key=len)
+                for g in groups.values():
+                    if g is not big: kill[g] = True
+        if not kill.any():
+            break
+        F = F[~kill]
+    return F
+
+
+def loop_self_crossings(P):
+    """Index pairs (i, j), i < j, of non-adjacent segments of the closed polyline P (n x 2) that cross each other."""
+    n = len(P)
+    A = P; B = np.roll(P, -1, axis=0)
+    pairs = []
+    ch = 400
+    for s0 in range(0, n, ch):
+        i = np.arange(s0, min(n, s0 + ch))
+        a, b = A[i][:, None, :], B[i][:, None, :]
+        c, d = A[None, :, :], B[None, :, :]
+        def orient(p, q, r):
+            return (q[..., 0] - p[..., 0]) * (r[..., 1] - p[..., 1]) - (q[..., 1] - p[..., 1]) * (r[..., 0] - p[..., 0])
+        o1 = orient(a, b, c); o2 = orient(a, b, d); o3 = orient(c, d, a); o4 = orient(c, d, b)
+        hit = (o1 * o2 < 0) & (o3 * o4 < 0)
+        j = np.arange(n)[None, :]
+        gap = np.abs(i[:, None] - j); gap = np.minimum(gap, n - gap)
+        hit &= (gap > 1) & (j > i[:, None])
+        ii, jj = np.nonzero(hit)
+        pairs += list(zip(i[ii].tolist(), jj.tolist()))
+    return pairs
+
+
+def overhang_vertices(V, loop, fixed=None):
+    """Vertices of the cut-edge loop that form an overhang: when the loop crosses itself seen from above (the occlusal axis, Z), the shorter
+    of the two arcs between a crossing is a lobe that folds over the rest. Returns those vertex ids (arcs that hold a `fixed` vertex are
+    never chosen; if both arcs hold one the crossing is skipped)."""
+    loop = np.asarray(loop); n = len(loop)
+    pairs = loop_self_crossings(V[loop][:, :2])
+    out = set()
+    for i, j in pairs:
+        arc = list(range(i + 1, j + 1)); comp = [k for k in range(n) if k <= i or k > j]
+        cand = sorted((arc, comp), key=len)
+        for c in cand:
+            if fixed is None or not fixed[loop[c]].any():
+                out.update(loop[c].tolist()); break
+    return np.array(sorted(out), int)
+
+
 def drop_nonmanifold_faces(F):
     """Remove the faces around every edge that belongs to more than two faces (a defect of the raw scan: a fold or a
     doubled sliver). No vertex is moved or removed; the gap that is left is closed afterwards by fill_small_holes.
