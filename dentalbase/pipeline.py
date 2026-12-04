@@ -361,6 +361,8 @@ def _make_base(path_in, path_out, offset=4.5, smooth_t=6.0, loop_sigma=2.0, base
         # Base height: the flat bottom sits this far below the LOWEST point of the (smoothed) cut edge, parallel to the working plane.
         zb = float(min(V3[dbase.main_loop(F2)[0]][:, 2].min(), V3[:, 2].min())) - base_thickness
         Vb, Fb, info = dbase.build_base(V3, F2, base_thickness=base_thickness, z_base=zb, bottom_path=bottom_path)
+        zl_ = V3[dbase.main_loop(F2)[0]][:, 2]
+        info['wall_min_mm'] = round(float(zl_.min() - zb), 2); info['wall_max_mm'] = round(float(zl_.max() - zb), 2)
     except AssertionError as e:
         raise ScanError('The scan has an open area that could not be closed automatically (' + str(e) + '). '
                         'Close the large holes in the scan first (for example in your scanner software), then try again.') from None

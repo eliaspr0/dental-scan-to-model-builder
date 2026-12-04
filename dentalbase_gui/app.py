@@ -219,9 +219,10 @@ class MainWindow(QMainWindow):
                       'Smooths the cut line and the wall below it. 0 = follow the scan exactly (rippled wall); higher = smoother. '
                       'Gum near the teeth and the teeth themselves stay exactly as scanned. Typical: 1–3 mm.')
         self._setting(v2, 'Base height', self.sp_thick,
-                      'Gingiva margin height sets where the gum is cut. Base height is measured from the lowest point of that cut line straight down '
-                      'to the flat bottom, so the bottom is flat and every wall is at least this tall (higher parts of the cut line get a taller wall). '
-                      'Follows the base direction below. Nothing is cut off: the gum margin is exactly what you set.')
+                      'Base height is only the gap below the LOWEST point of the gum cut line. The bottom is flat, so wherever the cut line runs higher '
+                      '(for example behind the last molars or on the tongue / palate side) the wall is taller than this. The results line shows the real '
+                      'wall height range. To get a shorter model, use a smaller margin on the tongue / palate side or a Base direction that follows the gum. '
+                      'Nothing is cut off: the gum margin is exactly what you set.')
         sep = QFrame(); sep.setObjectName('separator'); v2.addWidget(sep)
         self.chk_pair = QCheckBox('Upper and lower belong together (articulated pair)')
         self.chk_pair.setToolTip('Needs one scan set to "Upper jaw" and one to "Lower jaw". Both bases are made parallel to the shared '

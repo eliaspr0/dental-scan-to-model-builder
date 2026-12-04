@@ -127,4 +127,7 @@ def summarize(rep):
         solid += f' (euler {rep["euler"]}: tunnels/handles)'
     t = rep.get('crown_exact_pct')
     tooth = f', teeth exact {t:g}%' if t is not None else ''
-    return solid + tooth
+    wall = ''
+    if rep.get('wall_max_mm') is not None:
+        wall = f', wall height {rep["wall_min_mm"]:g}–{rep["wall_max_mm"]:g} mm'
+    return solid + tooth + wall

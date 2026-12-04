@@ -60,7 +60,7 @@ def main():
             print(f'\n=== pair (offset {off:g} mm): {up} + {lo}')
             reps = make_pair(up, lo, uo, lo_o, offset=off, smooth_t=a.smooth, loop_sigma=a.loop_sigma, base_thickness=a.thickness, trim_mode=a.trim_mode, strip=a.strip, follow_tips=a.follow_tips, offset_lingual=a.offset_lingual, follow_gum=a.follow_gum, follow_mid=a.follow_mid, remove_flaps=not a.keep_flaps)
             for r, dst in zip(reps, (uo, lo_o)):
-                print(os.path.basename(dst), json.dumps({k: r[k] for k in ('watertight', 'euler', 'crown_exact_pct', 'crown_max_dev_mm', 'crown_area_kept_pct')}))
+                print(os.path.basename(dst), json.dumps({k: r[k] for k in ('watertight', 'euler', 'crown_exact_pct', 'crown_max_dev_mm', 'crown_area_kept_pct', 'wall_min_mm', 'wall_max_mm')}))
                 if not r['watertight'] or r['euler'] != 2:
                     print('  WARNING: not a simple closed solid (watertight=%s, euler=%s). Run verify.py.' % (r['watertight'], r['euler']))
         return
