@@ -12,7 +12,7 @@ from .stl_io import output_path
 DEFAULTS = dict(offset=4.5, smooth=6.0, loop_sigma=2.0, thickness=0.5, strip=0.0, follow_tips=False, lingual=0.0)   # strip 0 = automatic
 
 # What the app shows when it opens (and after "Reset to defaults"). The engine/CLI defaults above stay neutral.
-APP_DEFAULTS = dict(DEFAULTS, offset=5.5, thickness=0.1, strip=0.5, follow_tips=False, base_dir='mid', lingual=6.5, lingual_on=False, even_on=False, even_cut=4.0)
+APP_DEFAULTS = dict(DEFAULTS, offset=5.5, thickness=0.1, strip=0.5, follow_tips=False, base_dir='mid', lingual=6.5, lingual_on=False)
 
 
 @dataclass
@@ -26,7 +26,6 @@ class Options:
     lingual: float = DEFAULTS['lingual']        # lingual / palatal margin height (mm); 0 = same as the labial margin
     follow_gum: bool = False                    # base parallel to the gum line (trimline plane): most even wall + base height
     follow_mid: bool = False                    # base parallel to a plane halfway between the bite plane and the gum line
-    even_cut: float = 0.0                       # level the cut line: extra gum (mm) kept where the scan has it; 0 = off
 
 
 @dataclass
@@ -67,8 +66,6 @@ def build_args(job, opts, script, python=None):
               '--loop-sigma', f'{opts.loop_sigma:g}', '--thickness', f'{opts.thickness:g}']
     if opts.strip > 0:
         common += ['--strip', f'{opts.strip:g}']
-    if opts.even_cut > 0:
-        common += ['--even-cut', f'{opts.even_cut:g}']
     if opts.lingual > 0:
         common += ['--offset-lingual', f'{opts.lingual:g}']
     if opts.follow_tips:

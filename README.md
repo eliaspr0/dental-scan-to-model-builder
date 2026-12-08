@@ -123,8 +123,7 @@ These are checked automatically after every export, by reloading the file that w
 | Base height | `--thickness` | 0.5 mm (app: 0.1 mm) | Measured from the lowest point of the cut line straight down to the flat bottom. The gum margin is never trimmed; parts of the cut line that sit higher simply get a taller wall. Follows the base direction. |
 | Articulated pair | `--pair` | off | Process an upper and lower scan together so both bases are parallel to the shared bite plane. |
 | Base direction | `--follow-gum`, `--follow-mid` | bite plane | *Halfway* (`--follow-mid`) uses a plane midway between the bite plane and the gum line, so half the gum-line tilt. *Gum line* (`--follow-gum`): Tilts the flat bottom (up to 30°) to the plane that best fits the cut line, so wall plus base is as even as possible all around the arch. In a pair, each jaw follows its own gum line. |
-| Base follows the tooth tips | `--even-cut` | 0 (off) | level the cut line: keep up to this many extra mm of gum where the scan has it below your margin (downhill only, never shortens the margin) |
-| `--keep-flaps` | off | do not remove thin folded flaps of cheek / tongue tissue along the scan edge (they are removed by default, outside the teeth and the 1 mm of gum around them; scans with more than 250k vertices skip this) |
+| Base follows the tooth tips | `--keep-flaps` | off | do not remove thin folded flaps of cheek / tongue tissue along the scan edge (they are removed by default, outside the teeth and the 1 mm of gum around them; scans with more than 250k vertices skip this) |
 | `--follow-tips` | off | Tilts the flat bottom (up to 10°) so it runs parallel to the incisal edges and cusp tips instead of the estimated bite plane. In a pair, each jaw follows its own tips. If the tip plane is more than 10° away, the normal plane is used. |
 | Blend width (Advanced) | `--strip` | auto | Width of the strip along the cut edge where the scan follows the smoothed line. |
 

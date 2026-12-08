@@ -727,44 +727,6 @@ def overhang_vertices(V, loop, fixed=None):
     return np.array(sorted(out), int)
 
 
-def even_out_cut(V, F, g, extra, climb_tol=0.4, smooth_iters=60, log=None):
-    """Level the cut line by keeping more gum where the scan has it. The standard cut (g < 0) is kept exactly. Starting from it, gum is added
-    outward as long as the surface keeps descending (or climbs less than climb_tol mm in total, which carries over small bumps), until the
-    height of the lowest point of the standard cut line is reached, the surface turns up into the cheek fold or the scan ends, and never
-    more than `extra` mm farther out. Nothing inside the standard cut changes, so the margin you set is never shortened.
-    Returns the new cut field (same convention: negative = keep)."""
-    import scipy.sparse as sp
-    from scipy.sparse.csgraph import dijkstra
-    n = len(V)
-    Ee = np.unique(np.vstack([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]), axis=0)
-    gi, gj = g[Ee[:, 0]], g[Ee[:, 1]]
-    cr = gi * gj < 0
-    if not cr.any():
-        return g
-    tt = gi[cr] / (gi[cr] - gj[cr])
-    zc = V[Ee[cr, 0], 2] + tt * (V[Ee[cr, 1], 2] - V[Ee[cr, 0], 2])
-    z_low = float(np.percentile(zc, 1))
-    A = mesh_adjacency(V, F).astype(float)
-    dg = np.asarray(A.sum(1)).ravel(); dg[dg == 0] = 1
-    zs = V[:, 2].copy()
-    for _ in range(smooth_iters):
-        zs = 0.5 * zs + 0.5 * (A @ zs) / dg
-    a = np.r_[Ee[:, 0], Ee[:, 1]]; b = np.r_[Ee[:, 1], Ee[:, 0]]
-    w = np.maximum(0.0, zs[b] - zs[a]) + 1e-7                     # climbing costs, going down is free
-    G = sp.coo_matrix((w, (a, b)), shape=(n, n)).tocsr()
-    src = np.where(g < 0)[0]
-    c = dijkstra(G, directed=True, indices=src, min_only=True)
-    ok = np.isfinite(c)
-    ext = np.maximum(c - climb_tol, np.maximum(z_low - zs, g - extra))
-    ext = np.where(ok, np.clip(ext, -extra, extra), np.clip(g, -extra, extra))
-    for _ in range(40):                                              # smooth the new edge so it has no spurs or hooks
-        ext = 0.5 * ext + 0.5 * (A @ ext) / dg
-    g2 = np.minimum(g, ext)
-    if log:
-        log(f'even cut line: more gum kept down to the lowest cut height (z {z_low:.2f}), up to {extra:g} mm beyond the margin, stopping where the surface turns up')
-    return g2
-
-
 def drop_nonmanifold_faces(F):
     """Remove the faces around every edge that belongs to more than two faces (a defect of the raw scan: a fold or a
     doubled sliver). No vertex is moved or removed; the gap that is left is closed afterwards by fill_small_holes.

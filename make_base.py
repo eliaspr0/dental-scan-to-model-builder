@@ -33,7 +33,6 @@ def main():
     ap.add_argument('--offset-lingual', type=float, default=None, help='gingiva margin height on the lingual / palatal side in mm (default: same as --offset, which is then the labial / buccal margin)')
     ap.add_argument('--smooth', type=float, default=6.0, help='trimline field smoothing (default 6)')
     ap.add_argument('--loop-sigma', type=float, default=2.0, help='smoothing of the base outline below the trimline, in mm (default 2); the scan surface is never modified in the default --trim-mode base')
-    ap.add_argument('--even-cut', type=float, default=0.0, help='level the cut line: keep up to this many extra mm of gum where the scan has it (0 = off)')
     ap.add_argument('--keep-flaps', action='store_true', help='do not remove thin folded flaps of soft tissue along the scan edge')
     ap.add_argument('--thickness', type=float, default=0.5, help='base height in mm: the flat bottom sits this far below the lowest point of the cut edge (default 0.5)')
     ap.add_argument('--trim-mode', choices=['base', 'deform'], default='base', help="base (default): scan surface untouched, only the base outline is smoothed; deform: legacy, also blends the smoothing into the surface within ~5 mm of the trimline")
@@ -59,7 +58,7 @@ def main():
                 uo = os.path.join(a.outdir, f"{os.path.splitext(os.path.basename(up))[0]}_base_o{off:g}.stl")
                 lo_o = os.path.join(a.outdir, f"{os.path.splitext(os.path.basename(lo))[0]}_base_o{off:g}.stl")
             print(f'\n=== pair (offset {off:g} mm): {up} + {lo}')
-            reps = make_pair(up, lo, uo, lo_o, offset=off, smooth_t=a.smooth, loop_sigma=a.loop_sigma, base_thickness=a.thickness, trim_mode=a.trim_mode, strip=a.strip, follow_tips=a.follow_tips, offset_lingual=a.offset_lingual, follow_gum=a.follow_gum, follow_mid=a.follow_mid, remove_flaps=not a.keep_flaps, even_cut=a.even_cut)
+            reps = make_pair(up, lo, uo, lo_o, offset=off, smooth_t=a.smooth, loop_sigma=a.loop_sigma, base_thickness=a.thickness, trim_mode=a.trim_mode, strip=a.strip, follow_tips=a.follow_tips, offset_lingual=a.offset_lingual, follow_gum=a.follow_gum, follow_mid=a.follow_mid, remove_flaps=not a.keep_flaps)
             for r, dst in zip(reps, (uo, lo_o)):
                 print(os.path.basename(dst), json.dumps({k: r[k] for k in ('watertight', 'euler', 'crown_exact_pct', 'crown_max_dev_mm', 'crown_area_kept_pct', 'wall_min_mm', 'wall_max_mm')}))
                 if not r['watertight'] or r['euler'] != 2:
@@ -82,7 +81,7 @@ def main():
 
     for src, dst, off in jobs:
         print(f'\n=== {src} -> {dst} (offset {off:g} mm)')
-        rep = make_base(src, dst, off, a.smooth, a.loop_sigma, a.thickness, trim_mode=a.trim_mode, strip=a.strip, follow_tips=a.follow_tips, offset_lingual=a.offset_lingual, follow_gum=a.follow_gum, follow_mid=a.follow_mid, remove_flaps=not a.keep_flaps, even_cut=a.even_cut)
+        rep = make_base(src, dst, off, a.smooth, a.loop_sigma, a.thickness, trim_mode=a.trim_mode, strip=a.strip, follow_tips=a.follow_tips, offset_lingual=a.offset_lingual, follow_gum=a.follow_gum, follow_mid=a.follow_mid, remove_flaps=not a.keep_flaps)
         print(json.dumps(rep))
         if not rep['watertight'] or rep['euler'] != 2:
             print('  WARNING: not a simple closed solid (watertight=%s, euler=%s). Euler != 2 means handles/tunnels, usually already in the raw scan. Run verify.py.' % (rep['watertight'], rep['euler']))
