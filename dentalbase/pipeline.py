@@ -192,7 +192,7 @@ CLOSED_MSG = ('this file has no open edge: it is already a closed model (for exa
 
 def _make_base(path_in, path_out, offset=4.5, smooth_t=6.0, loop_sigma=2.0, base_thickness=0.5,
               border_keepout=2.5, protect_mm=None, up=None, trim_mode='base', strip=None, strip_min=1.0, verbose=True, return_all=False,
-              follow_tips=False, max_tilt_deg=10.0, offset_lingual=None, follow_gum=False, max_gum_tilt_deg=30.0, follow_mid=False, remove_flaps=True):
+              follow_tips=False, max_tilt_deg=10.0, offset_lingual=None, follow_gum=False, max_gum_tilt_deg=30.0, follow_mid=False, remove_flaps=True, even_cut=0.0):
     """up: optional occlusal normal (gingiva->crowns) in the scan's own coordinates, e.g. a shared bite-plane normal
     for an upper/lower pair. protect_mm: crowns + this ring are guaranteed untouched (default min(1, offset/2));
     pass a negative value to disable (for A/B testing only).
@@ -268,6 +268,8 @@ def _make_base(path_in, path_out, offset=4.5, smooth_t=6.0, loop_sigma=2.0, base
                 V = V @ R2.T
                 R = R2 @ R
                 log(t0, f"base follows the {'bite plane and gum line (halfway)' if follow_mid else 'gum line'}: tilted {tilt_deg:.1f} deg from the bite plane (trimline height spread {ginfo['spread_mm']:.1f} mm, fit rms {ginfo['rms_mm']:.2f} mm)")
+    if even_cut and even_cut > 0:
+        g = dbase.even_out_cut(V, F, g, even_cut, log=lambda m: log(t0, m))
     V2, F2, oid = dbase.cut_mesh(V, F, g)
     V2, F2, oid = keep_largest_component(V2, F2, oid)
     if remove_flaps:

@@ -75,6 +75,12 @@ class T(unittest.TestCase):
                                'mid': (False, True, False), 'gum': (False, False, True)})
         w.btn_reset.click(); self.assertEqual(w.cmb_base.currentData(), 'mid')    # the app's default base direction
 
+    def test_even_cut_option(self):
+        j = jobs.Job('single', ['a.stl'], ['a_output.stl'])
+        self.assertNotIn('--even-cut', jobs.build_args(j, jobs.Options(), 'make_base.py', python='py'))
+        args = jobs.build_args(j, jobs.Options(even_cut=4.0), 'make_base.py', python='py')
+        self.assertEqual(args[args.index('--even-cut') + 1], '4')
+
     def test_base_height_option(self):
         j = jobs.Job('single', ['a.stl'], ['a_output.stl'])
         args = jobs.build_args(j, jobs.Options(thickness=3.5), 'make_base.py', python='py')

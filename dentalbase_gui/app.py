@@ -223,6 +223,18 @@ class MainWindow(QMainWindow):
                       '(for example behind the last molars or on the tongue / palate side) the wall is taller than this. The results line shows the real '
                       'wall height range. To get a shorter model, use a smaller margin on the tongue / palate side or a Base direction that follows the gum. '
                       'Nothing is cut off: the gum margin is exactly what you set.')
+        self.chk_even = QCheckBox('Level the cut line (keep more gum where the scan has it)')
+        self.chk_even.setToolTip('Off: the cut line is exactly the margin you set, so it can sit at very different heights around the arch. '
+                                 'On: where the scan has more gum below your margin, that gum is kept (going downhill, up to the amount below) so the cut line is '
+                                 'more level and less of the wall is a plain extrusion. Your margin is never shortened.')
+        self.sp_even = self._spin(0.5, 15.0, 0.5, J.APP_DEFAULTS['even_cut'], ' mm', 1,
+                                  'The most extra gum, measured along the surface beyond your margin, that may be kept.')
+        self.chk_even.setChecked(J.APP_DEFAULTS['even_on']); self.sp_even.setEnabled(self.chk_even.isChecked())
+        self.chk_even.toggled.connect(self.sp_even.setEnabled)
+        v2.addWidget(self.chk_even)
+        self._setting(v2, 'Extra gum, at most', self.sp_even,
+                      'Keeps gum that lies below your margin down to the height of the lowest point of the cut line, as far as the scan has it. It stops where the surface '
+                      'turns up into the cheek fold, so the cut line follows the natural fold. The back ends of the arch usually have no gum to add. Experimental.')
         sep = QFrame(); sep.setObjectName('separator'); v2.addWidget(sep)
         self.chk_pair = QCheckBox('Upper and lower belong together (articulated pair)')
         self.chk_pair.setToolTip('Needs one scan set to "Upper jaw" and one to "Lower jaw". Both bases are made parallel to the shared '
@@ -304,13 +316,15 @@ class MainWindow(QMainWindow):
     def options(self):
         return J.Options(self.sp_offset.value(), self.sp_smooth.value(), self.sp_sigma.value(), self.sp_thick.value(), self.sp_strip.value(), self.cmb_base.currentData() == 'tips',
                          self.sp_ling.value() if self.chk_ling.isChecked() else 0.0,
-                         self.cmb_base.currentData() == 'gum', self.cmb_base.currentData() == 'mid')
+                         self.cmb_base.currentData() == 'gum', self.cmb_base.currentData() == 'mid',
+                         self.sp_even.value() if self.chk_even.isChecked() else 0.0)
 
     def _reset_defaults(self):
         self.sp_offset.setValue(J.APP_DEFAULTS['offset']); self.sp_smooth.setValue(J.APP_DEFAULTS['smooth'])
         self.sp_sigma.setValue(J.APP_DEFAULTS['loop_sigma']); self.sp_thick.setValue(J.APP_DEFAULTS['thickness'])
         self.sp_strip.setValue(J.APP_DEFAULTS['strip']); self.cmb_base.setCurrentIndex(self.cmb_base.findData(J.APP_DEFAULTS['base_dir']))
         self.chk_ling.setChecked(J.APP_DEFAULTS['lingual_on']); self.sp_ling.setValue(J.APP_DEFAULTS['lingual'])
+        self.chk_even.setChecked(J.APP_DEFAULTS['even_on']); self.sp_even.setValue(J.APP_DEFAULTS['even_cut'])
 
     def _toggle_advanced(self, on):
         self.adv_box.setVisible(on); self.btn_adv.setText('Advanced ▾' if on else 'Advanced ▸')
@@ -401,7 +415,7 @@ class MainWindow(QMainWindow):
     def _set_running(self, running):
         self._running = running
         for w in (self.btn_add, self.btn_remove, self.btn_clear, self.btn_reset, self.sp_offset, self.sp_smooth,
-                  self.sp_sigma, self.sp_thick, self.sp_strip, self.cmb_base, self.chk_ling, self.sp_ling, self.btn_adv, self.table.horizontalHeader()):
+                  self.sp_sigma, self.sp_thick, self.sp_strip, self.cmb_base, self.chk_ling, self.sp_ling, self.chk_even, self.sp_even, self.btn_adv, self.table.horizontalHeader()):
             w.setEnabled(not running)
         self.table.setAcceptDrops(not running)
         for r in range(self.table.rowCount()):
